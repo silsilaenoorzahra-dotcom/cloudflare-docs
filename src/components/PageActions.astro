@@ -236,7 +236,14 @@ const iconScroll = phosphorIcon("scroll");
 				) as HTMLButtonElement;
 
 				btn.classList.add("is-copied");
-				setTimeout(() => btn.classList.remove("is-copied"), 1500);
+				const originalLabel = btn.getAttribute("aria-label");
+				btn.setAttribute("aria-label", "Copied!");
+				setTimeout(() => {
+					btn.classList.remove("is-copied");
+					if (originalLabel) {
+						btn.setAttribute("aria-label", originalLabel);
+					}
+				}, 1500);
 
 				navigator.clipboard
 					.write([
