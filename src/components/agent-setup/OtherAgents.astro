@@ -36,6 +36,8 @@ const others = AGENTS.filter((a) => a.slug !== currentSlug);
 							width="36"
 							height="36"
 							class="agent-icon-light"
+							loading="lazy"
+							decoding="async"
 						/>
 						<img
 							src={`/icons/agents/${agent.icon}/dark.svg`}
@@ -43,6 +45,8 @@ const others = AGENTS.filter((a) => a.slug !== currentSlug);
 							width="36"
 							height="36"
 							class="agent-icon-dark"
+							loading="lazy"
+							decoding="async"
 						/>
 					</span>
 					<div>

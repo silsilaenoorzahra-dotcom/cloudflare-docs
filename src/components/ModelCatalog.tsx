@@ -324,13 +324,17 @@ const ModelCatalog = ({
 		setSearchParams(params);
 	}, [filters]);
 
-	const mapped = sortedModels.map((model) => ({
-		model: {
-			...model,
-			capabilities: getCapabilities(model.properties),
-		},
-		model_display_name: model.name.split("/").at(-1),
-	}));
+	const mapped = useMemo(
+		() =>
+			sortedModels.map((model) => ({
+				model: {
+					...model,
+					capabilities: getCapabilities(model.properties),
+				},
+				model_display_name: model.name.split("/").at(-1),
+			})),
+		[sortedModels],
+	);
 
 	const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
 
@@ -375,44 +379,50 @@ const ModelCatalog = ({
 		[models],
 	);
 
-	const modelList = mapped.filter(({ model }) => {
-		if (filters.authors.length > 0) {
-			const selectedAuthorNames = new Set(
-				filters.authors.map(getAuthorDisplayName),
-			);
-			const modelAuthorName = getAuthorDisplayName(getModelAuthor(model.name));
-			if (!selectedAuthorNames.has(modelAuthorName)) {
-				return false;
-			}
-		}
+	const modelList = useMemo(() => {
+		const selectedAuthorNames =
+			filters.authors.length > 0
+				? new Set(filters.authors.map(getAuthorDisplayName))
+				: null;
 
-		if (filters.tasks.length > 0) {
-			if (!filters.tasks.includes(model.task.name)) {
-				return false;
+		return mapped.filter(({ model }) => {
+			if (selectedAuthorNames) {
+				const modelAuthorName = getAuthorDisplayName(
+					getModelAuthor(model.name),
+				);
+				if (!selectedAuthorNames.has(modelAuthorName)) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.capabilities.length > 0) {
-			if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
-				return false;
+			if (filters.tasks.length > 0) {
+				if (!filters.tasks.includes(model.task.name)) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.providers.length > 0) {
-			const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
-			if (!allowed.includes(model.hosting)) {
-				return false;
+			if (filters.capabilities.length > 0) {
+				if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.search) {
-			if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
-				return false;
+			if (filters.providers.length > 0) {
+				const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
+				if (!allowed.includes(model.hosting)) {
+					return false;
+				}
 			}
-		}
 
-		return true;
-	});
+			if (filters.search) {
+				if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
+					return false;
+				}
+			}
+
+			return true;
+		});
+	}, [mapped, filters]);
 
 	const hasActiveFilters =
 		filters.authors.length > 0 ||
@@ -545,6 +555,8 @@ const ModelCatalog = ({
 										className="mr-2 block w-6 rounded-xs p-0.5 dark:bg-gray-200 dark:ring-2 dark:ring-gray-200"
 										src={authorInfo.logo}
 										alt={`${authorInfo.name} logo`}
+										loading="lazy"
+										decoding="async"
 									/>
 								) : (
 									<div className="mr-2 flex h-6 w-6 items-center justify-center rounded-md bg-gray-100 text-sm font-black text-gray-400 uppercase">
