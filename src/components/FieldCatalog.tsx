@@ -1,6 +1,7 @@
 import {
 	useEffect,
 	useState,
+	useMemo,
 	type ChangeEvent,
 	type KeyboardEvent,
 } from "react";
@@ -22,44 +23,52 @@ const FieldCatalog = ({ fields }: { fields: Fields }) => {
 		categories: [],
 	});
 
-	const mapped = fields.sort((f1, f2) => {
-		return f1.name < f2.name ? -1 : 1;
-	});
+	const mapped = useMemo(() => {
+		return [...fields].sort((f1, f2) => {
+			return f1.name < f2.name ? -1 : 1;
+		});
+	}, [fields]);
 
-	const categories = [
-		...new Set(
-			fields
-				.map((field) => field.categories ?? [])
-				.flat()
-				.sort(),
-		),
-	];
+	const categories = useMemo(() => {
+		return [
+			...new Set(
+				fields
+					.map((field) => field.categories ?? [])
+					.flat()
+					.sort(),
+			),
+		];
+	}, [fields]);
 
 	// apply filters to the fields list
-	const fieldList = mapped.filter((field) => {
-		if (filters.categories.length > 0) {
-			if (!field.categories?.some((c) => filters.categories.includes(c))) {
-				return false;
+	const fieldList = useMemo(() => {
+		return mapped.filter((field) => {
+			if (filters.categories.length > 0) {
+				if (!field.categories?.some((c) => filters.categories.includes(c))) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.search) {
-			// search keywords
-			const keywordFound = field.keywords?.some(
-				(kw) => kw.indexOf(filters.search) >= 0,
-			);
+			if (filters.search) {
+				const searchLower = filters.search.toLowerCase();
 
-			if (
-				!field.name.toLowerCase().includes(filters.search.toLowerCase()) &&
-				!field.summary.toLowerCase().includes(filters.search.toLowerCase()) &&
-				!keywordFound
-			) {
-				return false;
+				// search keywords
+				const keywordFound = field.keywords?.some(
+					(kw) => kw.toLowerCase().includes(searchLower),
+				);
+
+				if (
+					!field.name.toLowerCase().includes(searchLower) &&
+					!field.summary.toLowerCase().includes(searchLower) &&
+					!keywordFound
+				) {
+					return false;
+				}
 			}
-		}
 
-		return true;
-	});
+			return true;
+		});
+	}, [mapped, filters.categories, filters.search]);
 
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);
