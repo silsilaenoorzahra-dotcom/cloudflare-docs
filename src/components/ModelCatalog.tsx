@@ -324,13 +324,17 @@ const ModelCatalog = ({
 		setSearchParams(params);
 	}, [filters]);
 
-	const mapped = sortedModels.map((model) => ({
-		model: {
-			...model,
-			capabilities: getCapabilities(model.properties),
-		},
-		model_display_name: model.name.split("/").at(-1),
-	}));
+	const mapped = useMemo(
+		() =>
+			sortedModels.map((model) => ({
+				model: {
+					...model,
+					capabilities: getCapabilities(model.properties),
+				},
+				model_display_name: model.name.split("/").at(-1),
+			})),
+		[sortedModels],
+	);
 
 	const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
 
@@ -355,7 +359,7 @@ const ModelCatalog = ({
 					getAuthorDisplayName(a).localeCompare(getAuthorDisplayName(b)),
 				)
 				.map((a) => ({ value: a, label: getAuthorDisplayName(a) })),
-		[models],
+		[models, authorData],
 	);
 
 	const capabilityItems: FilterItem[] = useMemo(
@@ -375,44 +379,48 @@ const ModelCatalog = ({
 		[models],
 	);
 
-	const modelList = mapped.filter(({ model }) => {
-		if (filters.authors.length > 0) {
-			const selectedAuthorNames = new Set(
-				filters.authors.map(getAuthorDisplayName),
-			);
-			const modelAuthorName = getAuthorDisplayName(getModelAuthor(model.name));
-			if (!selectedAuthorNames.has(modelAuthorName)) {
-				return false;
+	const modelList = useMemo(() => {
+		return mapped.filter(({ model }) => {
+			if (filters.authors.length > 0) {
+				const selectedAuthorNames = new Set(
+					filters.authors.map(getAuthorDisplayName),
+				);
+				const modelAuthorName = getAuthorDisplayName(
+					getModelAuthor(model.name),
+				);
+				if (!selectedAuthorNames.has(modelAuthorName)) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.tasks.length > 0) {
-			if (!filters.tasks.includes(model.task.name)) {
-				return false;
+			if (filters.tasks.length > 0) {
+				if (!filters.tasks.includes(model.task.name)) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.capabilities.length > 0) {
-			if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
-				return false;
+			if (filters.capabilities.length > 0) {
+				if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.providers.length > 0) {
-			const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
-			if (!allowed.includes(model.hosting)) {
-				return false;
+			if (filters.providers.length > 0) {
+				const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
+				if (!allowed.includes(model.hosting)) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.search) {
-			if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
-				return false;
+			if (filters.search) {
+				if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
+					return false;
+				}
 			}
-		}
 
-		return true;
-	});
+			return true;
+		});
+	}, [mapped, filters, authorData]);
 
 	const hasActiveFilters =
 		filters.authors.length > 0 ||
