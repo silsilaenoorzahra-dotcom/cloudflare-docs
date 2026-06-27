@@ -1,5 +1,6 @@
 import {
 	useEffect,
+	useMemo,
 	useState,
 	type ChangeEvent,
 	type KeyboardEvent,
@@ -22,44 +23,52 @@ const FieldCatalog = ({ fields }: { fields: Fields }) => {
 		categories: [],
 	});
 
-	const mapped = fields.sort((f1, f2) => {
-		return f1.name < f2.name ? -1 : 1;
-	});
+	// memoize sorting to avoid O(N log N) on every render
+	const mapped = useMemo(() => {
+		return [...fields].sort((f1, f2) => {
+			return f1.name < f2.name ? -1 : 1;
+		});
+	}, [fields]);
 
-	const categories = [
-		...new Set(
-			fields
-				.map((field) => field.categories ?? [])
-				.flat()
-				.sort(),
-		),
-	];
+	// memoize categories list generation
+	const categories = useMemo(() => {
+		return [
+			...new Set(
+				fields
+					.map((field) => field.categories ?? [])
+					.flat()
+					.sort(),
+			),
+		];
+	}, [fields]);
 
-	// apply filters to the fields list
-	const fieldList = mapped.filter((field) => {
-		if (filters.categories.length > 0) {
-			if (!field.categories?.some((c) => filters.categories.includes(c))) {
-				return false;
+	// apply filters to the fields list - memoized to prevent filtering on every re-render
+	const fieldList = useMemo(() => {
+		return mapped.filter((field) => {
+			if (filters.categories.length > 0) {
+				if (!field.categories?.some((c) => filters.categories.includes(c))) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.search) {
-			// search keywords
-			const keywordFound = field.keywords?.some(
-				(kw) => kw.indexOf(filters.search) >= 0,
-			);
+			if (filters.search) {
+				// search keywords
+				const keywordFound = field.keywords?.some(
+					(kw) => kw.indexOf(filters.search) >= 0,
+				);
 
-			if (
-				!field.name.toLowerCase().includes(filters.search.toLowerCase()) &&
-				!field.summary.toLowerCase().includes(filters.search.toLowerCase()) &&
-				!keywordFound
-			) {
-				return false;
+				if (
+					!field.name.toLowerCase().includes(filters.search.toLowerCase()) &&
+					!field.summary.toLowerCase().includes(filters.search.toLowerCase()) &&
+					!keywordFound
+				) {
+					return false;
+				}
 			}
-		}
 
-		return true;
-	});
+			return true;
+		});
+	}, [mapped, filters.categories, filters.search]);
 
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);
