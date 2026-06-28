@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import type { CollectionEntry } from "astro:content";
 import type { IconifyIconBuildResult } from "@iconify/utils";
 import { setSearchParams } from "~/util/url";
@@ -19,28 +19,35 @@ const DirectoryCatalog = ({ products }: { products: ProductData[] }) => {
 		groups: [],
 	});
 
-	const groups = [...new Set(products.map((product) => product.groups).flat())];
+	const groups = useMemo(
+		() => [...new Set(products.map((product) => product.groups).flat())],
+		[products],
+	);
 
-	const productList = products.filter((product) => {
-		if (filters.groups.length > 0) {
-			if (
-				filters.groups.filter((val) => product.groups.includes(val)).length ===
-				0
-			) {
-				return false;
+	const productList = useMemo(() => {
+		return products.filter((product) => {
+			if (filters.groups.length > 0) {
+				if (
+					filters.groups.filter((val) => product.groups.includes(val)).length ===
+					0
+				) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.search) {
-			if (
-				!product.data.name.toLowerCase().includes(filters.search.toLowerCase())
-			) {
-				return false;
+			if (filters.search) {
+				if (
+					!product.data.name
+						.toLowerCase()
+						.includes(filters.search.toLowerCase())
+				) {
+					return false;
+				}
 			}
-		}
 
-		return true;
-	});
+			return true;
+		});
+	}, [products, filters.groups, filters.search]);
 
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);

@@ -1,0 +1,3 @@
+## 2025-05-22 - Memoization in Catalog Components
+**Learning:** Catalog components processing hundreds of items (Fields, Models, Directory) were performing O(N) operations like sorting, filtering, and mapping on every re-render, even when unrelated state (like search input typing) triggered the render. Prop mutation during sorting (e.g., `fields.sort()`) was also a risk.
+**Action:** Use `useMemo` for all expensive data transformations. Ensure helper functions like `getAuthorDisplayName` are defined outside the component or memoized to avoid dependency array issues. Use granular dependencies (e.g., `filters.search` instead of `filters`) to minimize re-computations. Always sort on a shallow copy `[...data].sort()`.
