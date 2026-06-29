@@ -227,6 +227,8 @@ const pinnedModelNames = [
 	"@cf/meta/llama-4-scout-17b-16e-instruct",
 ];
 
+const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
+
 const ModelCatalog = ({
 	models,
 	basePath = "/ai/models",
@@ -324,15 +326,17 @@ const ModelCatalog = ({
 		setSearchParams(params);
 	}, [filters]);
 
-	const mapped = sortedModels.map((model) => ({
-		model: {
-			...model,
-			capabilities: getCapabilities(model.properties),
-		},
-		model_display_name: model.name.split("/").at(-1),
-	}));
-
-	const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
+	const mapped = useMemo(
+		() =>
+			sortedModels.map((model) => ({
+				model: {
+					...model,
+					capabilities: getCapabilities(model.properties),
+				},
+				model_display_name: model.name.split("/").at(-1),
+			})),
+		[sortedModels],
+	);
 
 	const taskItems: FilterItem[] = useMemo(
 		() =>
@@ -375,44 +379,57 @@ const ModelCatalog = ({
 		[models],
 	);
 
-	const modelList = mapped.filter(({ model }) => {
-		if (filters.authors.length > 0) {
-			const selectedAuthorNames = new Set(
-				filters.authors.map(getAuthorDisplayName),
-			);
-			const modelAuthorName = getAuthorDisplayName(getModelAuthor(model.name));
-			if (!selectedAuthorNames.has(modelAuthorName)) {
-				return false;
-			}
-		}
+	const modelList = useMemo(
+		() => {
+			const selectedAuthorNames =
+				filters.authors.length > 0
+					? new Set(filters.authors.map(getAuthorDisplayName))
+					: null;
 
-		if (filters.tasks.length > 0) {
-			if (!filters.tasks.includes(model.task.name)) {
-				return false;
-			}
-		}
+			return mapped.filter(({ model }) => {
+				if (selectedAuthorNames) {
+					const modelAuthorName = getAuthorDisplayName(
+						getModelAuthor(model.name),
+					);
+					if (!selectedAuthorNames.has(modelAuthorName)) {
+						return false;
+					}
+				}
 
-		if (filters.capabilities.length > 0) {
-			if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
-				return false;
-			}
-		}
+				if (filters.tasks.length > 0) {
+					if (!filters.tasks.includes(model.task.name)) {
+						return false;
+					}
+				}
 
-		if (filters.providers.length > 0) {
-			const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
-			if (!allowed.includes(model.hosting)) {
-				return false;
-			}
-		}
+				if (filters.capabilities.length > 0) {
+					if (
+						!model.capabilities.some((c) => filters.capabilities.includes(c))
+					) {
+						return false;
+					}
+				}
 
-		if (filters.search) {
-			if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
-				return false;
-			}
-		}
+				if (filters.providers.length > 0) {
+					const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
+					if (!allowed.includes(model.hosting)) {
+						return false;
+					}
+				}
 
-		return true;
-	});
+				if (filters.search) {
+					if (
+						!model.name.toLowerCase().includes(filters.search.toLowerCase())
+					) {
+						return false;
+					}
+				}
+
+				return true;
+			});
+		},
+		[mapped, filters],
+	);
 
 	const hasActiveFilters =
 		filters.authors.length > 0 ||
