@@ -9,7 +9,6 @@ import { getModelAuthor } from "~/util/model-helpers";
 import { setSearchParams } from "~/util/url";
 import {
 	getCapabilities,
-	getLabelsByCategory,
 	hasProperty,
 } from "~/util/model-properties";
 
@@ -227,6 +226,8 @@ const pinnedModelNames = [
 	"@cf/meta/llama-4-scout-17b-16e-instruct",
 ];
 
+const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
+
 const ModelCatalog = ({
 	models,
 	basePath = "/ai/models",
@@ -244,32 +245,50 @@ const ModelCatalog = ({
 	const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
 	const initializedRef = useRef(false);
 
+	// Pre-process models to avoid redundant computations in render/sort/filter
+	const processedModels = useMemo(() => {
+		return models.map((model) => {
+			const authorId = getModelAuthor(model.name);
+			const authorInfo = authorData[authorId];
+			return {
+				model: {
+					...model,
+					capabilities: getCapabilities(model.properties),
+				},
+				model_display_name: model.name.split("/").at(-1),
+				author_id: authorId,
+				author_display_name: authorInfo?.name ?? authorId,
+				author_logo: authorInfo?.logo,
+				created_at_ms: model.created_at
+					? new Date(model.created_at).getTime()
+					: 0,
+				is_pinned: pinnedModelNames.includes(model.name),
+				is_beta: hasProperty(model.properties, "beta"),
+			};
+		});
+	}, [models]);
+
 	// Sort models by pinned status first, then by created_at date
 	const sortedModels = useMemo(() => {
-		return [...models].sort((a, b) => {
+		return [...processedModels].sort((a, b) => {
 			// First check if either model is pinned
-			const isPinnedA = pinnedModelNames.includes(a.name);
-			const isPinnedB = pinnedModelNames.includes(b.name);
-
-			// If pinned status differs, prioritize pinned models
-			if (isPinnedA && !isPinnedB) return -1;
-			if (!isPinnedA && isPinnedB) return 1;
+			if (a.is_pinned && !b.is_pinned) return -1;
+			if (!a.is_pinned && b.is_pinned) return 1;
 
 			// If both are pinned, sort by position in pinnedModelNames array (for manual ordering)
-			if (isPinnedA && isPinnedB) {
+			if (a.is_pinned && b.is_pinned) {
 				return (
-					pinnedModelNames.indexOf(a.name) - pinnedModelNames.indexOf(b.name)
+					pinnedModelNames.indexOf(a.model.name) -
+					pinnedModelNames.indexOf(b.model.name)
 				);
 			}
 
-			// If neither is pinned, sort by created_at date
-			const dateA = a.created_at ? new Date(a.created_at) : new Date(0);
-			const dateB = b.created_at ? new Date(b.created_at) : new Date(0);
+			// If neither is pinned, sort by pre-calculated created_at timestamp
 			return sortOrder === "newest"
-				? dateB.getTime() - dateA.getTime()
-				: dateA.getTime() - dateB.getTime();
+				? b.created_at_ms - a.created_at_ms
+				: a.created_at_ms - b.created_at_ms;
 		});
-	}, [models, sortOrder]);
+	}, [processedModels, sortOrder]);
 
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);
@@ -324,48 +343,37 @@ const ModelCatalog = ({
 		setSearchParams(params);
 	}, [filters]);
 
-	const mapped = sortedModels.map((model) => ({
-		model: {
-			...model,
-			capabilities: getCapabilities(model.properties),
-		},
-		model_display_name: model.name.split("/").at(-1),
-	}));
+	const taskItems: FilterItem[] = useMemo(() => {
+		const tasks = new Set<string>();
+		for (const m of processedModels) {
+			tasks.add(m.model.task.name);
+		}
+		return Array.from(tasks)
+			.sort()
+			.map((t) => ({ value: t, label: t }));
+	}, [processedModels]);
 
-	const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
+	const authorItems: FilterItem[] = useMemo(() => {
+		const authors = new Map<string, string>();
+		for (const m of processedModels) {
+			authors.set(m.author_id, m.author_display_name);
+		}
+		return Array.from(authors.entries())
+			.map(([value, label]) => ({ value, label }))
+			.sort((a, b) => a.label.localeCompare(b.label));
+	}, [processedModels]);
 
-	const taskItems: FilterItem[] = useMemo(
-		() =>
-			[...new Set(models.map((model) => model.task.name))]
-				.sort()
-				.map((t) => ({ value: t, label: t })),
-		[models],
-	);
-
-	const authorItems: FilterItem[] = useMemo(
-		() =>
-			[
-				...new Map(
-					models
-						.map((model) => getModelAuthor(model.name))
-						.map((id) => [getAuthorDisplayName(id), id] as const),
-				).values(),
-			]
-				.sort((a, b) =>
-					getAuthorDisplayName(a).localeCompare(getAuthorDisplayName(b)),
-				)
-				.map((a) => ({ value: a, label: getAuthorDisplayName(a) })),
-		[models],
-	);
-
-	const capabilityItems: FilterItem[] = useMemo(
-		() =>
-			[
-				...getLabelsByCategory(models, "model"),
-				...getLabelsByCategory(models, "platform"),
-			].map((c) => ({ value: c, label: c })),
-		[models],
-	);
+	const capabilityItems: FilterItem[] = useMemo(() => {
+		const capabilities = new Set<string>();
+		for (const m of processedModels) {
+			for (const c of m.model.capabilities) {
+				capabilities.add(c);
+			}
+		}
+		return Array.from(capabilities)
+			.sort()
+			.map((c) => ({ value: c, label: c }));
+	}, [processedModels]);
 
 	// Hide the Hosting facet when the incoming list is uniform on that axis
 	// (e.g. /workers-ai/models/ is 100% hosted). Future-proofs for when the
@@ -375,44 +383,56 @@ const ModelCatalog = ({
 		[models],
 	);
 
-	const modelList = mapped.filter(({ model }) => {
-		if (filters.authors.length > 0) {
-			const selectedAuthorNames = new Set(
-				filters.authors.map(getAuthorDisplayName),
-			);
-			const modelAuthorName = getAuthorDisplayName(getModelAuthor(model.name));
-			if (!selectedAuthorNames.has(modelAuthorName)) {
-				return false;
-			}
+	const modelList = useMemo(() => {
+		const { search, authors, tasks, capabilities, providers } = filters;
+
+		if (
+			!search &&
+			authors.length === 0 &&
+			tasks.length === 0 &&
+			capabilities.length === 0 &&
+			providers.length === 0
+		) {
+			return sortedModels;
 		}
 
-		if (filters.tasks.length > 0) {
-			if (!filters.tasks.includes(model.task.name)) {
+		const searchLower = search.toLowerCase();
+		const authorSet =
+			authors.length > 0 ? new Set(authors.map(getAuthorDisplayName)) : null;
+		const taskSet = tasks.length > 0 ? new Set(tasks) : null;
+		const capabilitySet = capabilities.length > 0 ? new Set(capabilities) : null;
+		const hostingSet =
+			providers.length > 0
+				? new Set(providers.map((p) => PROVIDER_TO_HOSTING[p]))
+				: null;
+
+		return sortedModels.filter((m) => {
+			if (authorSet && !authorSet.has(m.author_display_name)) {
 				return false;
 			}
-		}
 
-		if (filters.capabilities.length > 0) {
-			if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
+			if (taskSet && !taskSet.has(m.model.task.name)) {
 				return false;
 			}
-		}
 
-		if (filters.providers.length > 0) {
-			const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
-			if (!allowed.includes(model.hosting)) {
+			if (
+				capabilitySet &&
+				!m.model.capabilities.some((c) => capabilitySet.has(c))
+			) {
 				return false;
 			}
-		}
 
-		if (filters.search) {
-			if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
+			if (hostingSet && !hostingSet.has(m.model.hosting)) {
 				return false;
 			}
-		}
 
-		return true;
-	});
+			if (searchLower && !m.model.name.toLowerCase().includes(searchLower)) {
+				return false;
+			}
+
+			return true;
+		});
+	}, [sortedModels, filters]);
 
 	const hasActiveFilters =
 		filters.authors.length > 0 ||
@@ -521,49 +541,43 @@ const ModelCatalog = ({
 						</p>
 					</div>
 				)}
-				{modelList.map((model) => {
-					const isBeta = hasProperty(model.model.properties, "beta");
-
-					const author = getModelAuthor(model.model.name);
-					const authorInfo = authorData[author];
-					const isPinned = pinnedModelNames.includes(model.model.name);
-
+				{modelList.map((m) => {
 					return (
 						<a
-							key={model.model.id}
+							key={m.model.id}
 							className="relative flex flex-col rounded-md border border-solid border-gray-200 p-3 text-inherit no-underline hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
-							href={`${basePath}/${basePath === "/workers-ai/models" ? model.model.name.split("/").at(-1) : model.model.name}/`}
+							href={`${basePath}/${basePath === "/workers-ai/models" ? m.model.name.split("/").at(-1) : m.model.name}/`}
 						>
-							{isPinned && (
+							{m.is_pinned && (
 								<span className="absolute top-1 right-2" title="Pinned model">
 									📌
 								</span>
 							)}
 							<div className="-mb-1 flex items-center">
-								{authorInfo?.logo ? (
+								{m.author_logo ? (
 									<img
 										className="mr-2 block w-6 rounded-xs p-0.5 dark:bg-gray-200 dark:ring-2 dark:ring-gray-200"
-										src={authorInfo.logo}
-										alt={`${authorInfo.name} logo`}
+										src={m.author_logo}
+										alt={`${m.author_display_name} logo`}
 									/>
 								) : (
 									<div className="mr-2 flex h-6 w-6 items-center justify-center rounded-md bg-gray-100 text-sm font-black text-gray-400 uppercase">
-										{author.slice(0, 1)}
+										{m.author_id.slice(0, 1)}
 									</div>
 								)}
 								<span className="overflow-hidden text-lg font-semibold text-ellipsis whitespace-nowrap">
-									{model.model_display_name}
+									{m.model_display_name}
 								</span>
-								{isBeta && <span className="sl-badge caution ml-1">Beta</span>}
+								{m.is_beta && <span className="sl-badge caution ml-1">Beta</span>}
 							</div>
 							<div className="text-xs">
-								<ModelInfo model={model.model} />
+								<ModelInfo model={m.model} />
 							</div>
 							<p className="mt-2 line-clamp-2 flex-1 text-sm leading-6">
-								{model.model.description}
+								{m.model.description}
 							</p>
 							<div className="mt-2 min-h-6 text-xs">
-								<ModelBadges model={model.model} />
+								<ModelBadges model={m.model} />
 							</div>
 						</a>
 					);
