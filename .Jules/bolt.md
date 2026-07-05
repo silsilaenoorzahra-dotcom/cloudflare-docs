@@ -1,0 +1,3 @@
+## 2026-07-05 - Optimize catalog filtering and data mapping
+**Learning:** In catalog-heavy React components (e.g., ModelCatalog, DirectoryCatalog), performing O(N) operations like string splitting, data mapping, and date parsing inside the main render loop or filter callbacks leads to significant performance degradation as the number of items grows. Pre-processing raw data into a memoized array (`processedModels`) and using `Set` for filter lookups reduces complexity and prevents redundant work during re-renders.
+**Action:** Always pre-calculate display data (display names, formatted dates, author info) in a memoized step and convert array-based active filters into `Set` objects for O(1) lookups during filtering.
