@@ -6,8 +6,14 @@ import { authorData } from "./data";
 type ModelType = WorkersAIModelsSchema | ResolvedModel | ModelCardData;
 
 const ModelInfo = ({ model }: { model: ModelType }) => {
-	const authorId = getModelAuthor(model.name);
-	const author = authorData[authorId]?.name ?? authorId;
+	// If the model object already has a pre-calculated display name (from ModelCatalog),
+	// use it. Otherwise, look it up on the fly (for ModelDetailPage).
+	const author =
+		"authorDisplayName" in model
+			? (model.authorDisplayName as string)
+			: (authorData[getModelAuthor(model.name)]?.name ??
+				getModelAuthor(model.name));
+
 	// Hosting is now surfaced as a badge by ModelBadges, so it is intentionally
 	// omitted here to avoid duplicating the same string on every card.
 	return (
