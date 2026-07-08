@@ -227,6 +227,8 @@ const pinnedModelNames = [
 	"@cf/meta/llama-4-scout-17b-16e-instruct",
 ];
 
+const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
+
 const ModelCatalog = ({
 	models,
 	basePath = "/ai/models",
@@ -324,15 +326,25 @@ const ModelCatalog = ({
 		setSearchParams(params);
 	}, [filters]);
 
-	const mapped = sortedModels.map((model) => ({
-		model: {
-			...model,
-			capabilities: getCapabilities(model.properties),
-		},
-		model_display_name: model.name.split("/").at(-1),
-	}));
-
-	const getAuthorDisplayName = (id: string) => authorData[id]?.name ?? id;
+	const mapped = useMemo(
+		() =>
+			sortedModels.map((model) => {
+				const authorId = getModelAuthor(model.name);
+				return {
+					model: {
+						...model,
+						capabilities: getCapabilities(model.properties),
+					},
+					authorId,
+					authorDisplayName: getAuthorDisplayName(authorId),
+					authorInfo: authorData[authorId],
+					modelDisplayName: model.name.split("/").at(-1),
+					isBeta: hasProperty(model.properties, "beta"),
+					isPinned: pinnedModelNames.includes(model.name),
+				};
+			}),
+		[sortedModels],
+	);
 
 	const taskItems: FilterItem[] = useMemo(
 		() =>
@@ -375,44 +387,53 @@ const ModelCatalog = ({
 		[models],
 	);
 
-	const modelList = mapped.filter(({ model }) => {
-		if (filters.authors.length > 0) {
-			const selectedAuthorNames = new Set(
-				filters.authors.map(getAuthorDisplayName),
-			);
-			const modelAuthorName = getAuthorDisplayName(getModelAuthor(model.name));
-			if (!selectedAuthorNames.has(modelAuthorName)) {
+	const modelList = useMemo(() => {
+		const activeAuthors =
+			filters.authors.length > 0
+				? new Set(filters.authors.map(getAuthorDisplayName))
+				: null;
+		const activeTasks =
+			filters.tasks.length > 0 ? new Set(filters.tasks) : null;
+		const activeCapabilities =
+			filters.capabilities.length > 0 ? new Set(filters.capabilities) : null;
+		const allowedHosting =
+			filters.providers.length > 0
+				? new Set(filters.providers.map((p) => PROVIDER_TO_HOSTING[p]))
+				: null;
+		const lowercasedSearch = filters.search.toLowerCase();
+
+		return mapped.filter(({ model, authorDisplayName, modelDisplayName }) => {
+			if (activeAuthors && !activeAuthors.has(authorDisplayName)) {
 				return false;
 			}
-		}
 
-		if (filters.tasks.length > 0) {
-			if (!filters.tasks.includes(model.task.name)) {
+			if (activeTasks && !activeTasks.has(model.task.name)) {
 				return false;
 			}
-		}
 
-		if (filters.capabilities.length > 0) {
-			if (!model.capabilities.some((c) => filters.capabilities.includes(c))) {
+			if (activeCapabilities) {
+				if (!model.capabilities.some((c) => activeCapabilities.has(c))) {
+					return false;
+				}
+			}
+
+			if (allowedHosting && !allowedHosting.has(model.hosting)) {
 				return false;
 			}
-		}
 
-		if (filters.providers.length > 0) {
-			const allowed = filters.providers.map((p) => PROVIDER_TO_HOSTING[p]);
-			if (!allowed.includes(model.hosting)) {
-				return false;
+			if (lowercasedSearch) {
+				// Search both the author-prefixed name and the display name
+				if (
+					!model.name.toLowerCase().includes(lowercasedSearch) &&
+					!modelDisplayName?.toLowerCase().includes(lowercasedSearch)
+				) {
+					return false;
+				}
 			}
-		}
 
-		if (filters.search) {
-			if (!model.name.toLowerCase().includes(filters.search.toLowerCase())) {
-				return false;
-			}
-		}
-
-		return true;
-	});
+			return true;
+		});
+	}, [mapped, filters]);
 
 	const hasActiveFilters =
 		filters.authors.length > 0 ||
@@ -522,42 +543,41 @@ const ModelCatalog = ({
 					</div>
 				)}
 				{modelList.map((model) => {
-					const isBeta = hasProperty(model.model.properties, "beta");
-
-					const author = getModelAuthor(model.model.name);
-					const authorInfo = authorData[author];
-					const isPinned = pinnedModelNames.includes(model.model.name);
-
 					return (
 						<a
 							key={model.model.id}
 							className="relative flex flex-col rounded-md border border-solid border-gray-200 p-3 text-inherit no-underline hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
 							href={`${basePath}/${basePath === "/workers-ai/models" ? model.model.name.split("/").at(-1) : model.model.name}/`}
 						>
-							{isPinned && (
+							{model.isPinned && (
 								<span className="absolute top-1 right-2" title="Pinned model">
 									📌
 								</span>
 							)}
 							<div className="-mb-1 flex items-center">
-								{authorInfo?.logo ? (
+								{model.authorInfo?.logo ? (
 									<img
 										className="mr-2 block w-6 rounded-xs p-0.5 dark:bg-gray-200 dark:ring-2 dark:ring-gray-200"
-										src={authorInfo.logo}
-										alt={`${authorInfo.name} logo`}
+										src={model.authorInfo.logo}
+										alt={`${model.authorDisplayName} logo`}
 									/>
 								) : (
 									<div className="mr-2 flex h-6 w-6 items-center justify-center rounded-md bg-gray-100 text-sm font-black text-gray-400 uppercase">
-										{author.slice(0, 1)}
+										{model.authorId.slice(0, 1)}
 									</div>
 								)}
 								<span className="overflow-hidden text-lg font-semibold text-ellipsis whitespace-nowrap">
-									{model.model_display_name}
+									{model.modelDisplayName}
 								</span>
-								{isBeta && <span className="sl-badge caution ml-1">Beta</span>}
+								{model.isBeta && (
+									<span className="sl-badge caution ml-1">Beta</span>
+								)}
 							</div>
 							<div className="text-xs">
-								<ModelInfo model={model.model} />
+								<ModelInfo
+									model={model.model}
+									authorDisplayName={model.authorDisplayName}
+								/>
 							</div>
 							<p className="mt-2 line-clamp-2 flex-1 text-sm leading-6">
 								{model.model.description}

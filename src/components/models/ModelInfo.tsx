@@ -5,9 +5,15 @@ import { authorData } from "./data";
 
 type ModelType = WorkersAIModelsSchema | ResolvedModel | ModelCardData;
 
-const ModelInfo = ({ model }: { model: ModelType }) => {
+const ModelInfo = ({
+	model,
+	authorDisplayName,
+}: {
+	model: ModelType;
+	authorDisplayName?: string;
+}) => {
 	const authorId = getModelAuthor(model.name);
-	const author = authorData[authorId]?.name ?? authorId;
+	const author = authorDisplayName ?? authorData[authorId]?.name ?? authorId;
 	// Hosting is now surfaced as a badge by ModelBadges, so it is intentionally
 	// omitted here to avoid duplicating the same string on every card.
 	return (
